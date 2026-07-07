@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Home Security Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // កំណត់ឱ្យ Tailwind ដឹងថាត្រូវប្រើ class 'dark' សម្រាប់ Dark Mode
+        tailwind.config = { darkMode: 'class' }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: background-color 0.4s, color 0.4s;
+        }
+        /* Glassmorphism សម្រាប់ Dark និង Light Mode */
+        .dark .glass-card {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .light .glass-card {
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05);
+        }
+        /* Glowing Effects */
+        .glow-red { box-shadow: 0 0 40px rgba(239, 68, 68, 0.25); }
+        .glow-green { box-shadow: 0 0 40px rgba(34, 197, 94, 0.25); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-4 md:p-8 bg-slate-950 text-slate-200 light:bg-slate-50 light:text-slate-800 transition-colors duration-300">
+
+    <header class="max-w-6xl w-full mx-auto flex flex-col sm:flex-row justify-between items-center gap-4 bg-slate-900/40 dark:bg-slate-900/40 light:bg-white/80 border border-slate-800/60 light:border-slate-200 p-4 rounded-2xl backdrop-blur-md mb-8">
+        <div class="flex items-center gap-3">
+            <div class="p-2.5 bg-indigo-600/10 rounded-xl border border-indigo-500/20">
+                <i class="fa-solid fa-shield-halved text-indigo-400 text-xl animate-pulse"></i>
+            </div>
+            <div>
+                <h1 class="text-base font-bold tracking-wider dark:text-white light:text-slate-900">SMART HOME SECURITY</h1>
+                <p class="text-xs dark:text-slate-400 light:text-slate-500 font-medium">Midterm Project by: <span class="text-indigo-500 font-semibold">RIN KOLTHIDA</span></p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button onclick="toggleTheme()" class="p-2.5 bg-slate-800/80 dark:bg-slate-800/80 light:bg-slate-100 hover:scale-105 active:scale-95 rounded-xl border dark:border-slate-700 light:border-slate-300 transition-all">
+                <i id="theme-icon" class="fa-solid fa-sun text-amber-400 text-sm"></i>
+            </button>
+
+            <div id="connection-status" class="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 flex items-center gap-2">
+                <span class="h-2 w-2 rounded-full bg-amber-500 animate-ping"></span> Connecting...
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 my-auto">
+         
+        <div id="status-card" class="glass-card rounded-3xl p-8 flex flex-col items-center justify-center text-center transition-all duration-500 border-t-4 border-t-slate-700">
+            <div id="status-icon-box" class="w-20 h-20 rounded-full bg-slate-800/60 light:bg-slate-200/80 flex items-center justify-center mb-6 border border-slate-700 light:border-slate-300 transition-all duration-500">
+                <i id="status-icon" class="fa-solid fa-satellite-dish text-3xl text-slate-400 light:text-slate-500"></i>
+            </div>
+            <p class="text-xs text-slate-400 light:text-slate-500 uppercase tracking-widest font-bold mb-1">ស្ថានភាពផ្ទះបច្ចុប្បន្ន</p>
+            <div id="security-status" class="text-2xl font-extrabold text-slate-300 light:text-slate-800 tracking-wide">
+                Waiting for Data...
+            </div>
+            <p id="status-desc" class="text-xs text-slate-500 light:text-slate-400 mt-2">Connecting to sensor network...</p>
+        </div>
+
+        <div class="glass-card rounded-3xl p-8 flex flex-col justify-between border-t-4 border-t-indigo-600">
+            <div>
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold dark:text-white light:text-slate-900">Siren Remote Control</h3>
+                        <p class="text-xs text-slate-400 light:text-slate-500 mt-0.5">បញ្ជាបើក/បិទ ភ្លើង LED ស៊ីរ៉ែនពីចម្ងាយ</p>
+                    </div>
+                    <div class="p-2 bg-indigo-500/10 rounded-xl">
+                        <i class="fa-solid fa-tower-broadcast text-indigo-500 text-sm"></i>
+                    </div>
+                </div>
+                 
+                <div class="flex flex-col gap-4 my-6">
+                    <button onclick="controlSiren('ON')" class="w-full py-3.5 bg-gradient-to-r from-red-600 to-rose-500 hover:from-red-500 hover:to-rose-400 active:scale-95 text-white font-bold rounded-xl shadow-lg shadow-red-950/20 transition-all duration-200 flex items-center justify-center gap-2 tracking-wide">
+                        <i class="fa-solid fa-power-off"></i> TURN ON
+                    </button>
+                    <button onclick="controlSiren('OFF')" class="w-full py-3.5 bg-slate-800/80 dark:bg-slate-800/80 light:bg-slate-200 hover:light:bg-slate-300 dark:border-slate-700 light:border-slate-300 dark:text-slate-200 light:text-slate-700 active:scale-95 font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-2 tracking-wide">
+                        <i class="fa-solid fa-bell-slash"></i> TURN OFF
+                    </button>
+                </div>
+            </div>
+
+            <div class="border-t border-slate-800/60 light:border-slate-200 pt-4 flex justify-between items-center text-[11px] text-slate-500">
+                <span>Topic: <code class="text-indigo-500 font-medium">home/Siren</code></span>
+            </div>
+        </div>
+
+        <div class="glass-card rounded-3xl p-8 flex flex-col justify-between border-t-4 border-t-amber-500">
+            <div>
+                <div class="flex justify-between items-start mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold dark:text-white light:text-slate-900">Buzzer Control</h3>
+                        <p class="text-xs text-slate-400 light:text-slate-500 mt-0.5">បញ្ជាបើក/បិទ ឧបករណ៍បន្លឺសំឡេងពីចម្ងាយ</p>
+                    </div>
+                    <div class="p-2 bg-amber-500/10 rounded-xl">
+                        <i class="fa-solid fa-volume-high text-amber-500 text-sm"></i>
+                    </div>
+                </div>
+                 
+                <div class="flex flex-col gap-4 my-6">
+                    <button onclick="controlBuzzer('ON')" class="w-full py-3.5 bg-gradient-to-r from-amber-600 to-orange-500 hover:from-amber-500 hover:to-orange-400 active:scale-95 text-white font-bold rounded-xl shadow-lg shadow-amber-950/20 transition-all duration-200 flex items-center justify-center gap-2 tracking-wide">
+                        <i class="fa-solid fa-volume-high"></i> TURN ON BUZZER
+                    </button>
+                    <button onclick="controlBuzzer('OFF')" class="w-full py-3.5 bg-slate-800/80 dark:bg-slate-800/80 light:bg-slate-200 hover:light:bg-slate-300 dark:border-slate-700 light:border-slate-300 dark:text-slate-200 light:text-slate-700 active:scale-95 font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-2 tracking-wide">
+                        <i class="fa-solid fa-volume-xmark"></i> TURN OFF BUZZER
+                    </button>
+                </div>
+            </div>
+
+            <div class="border-t border-slate-800/60 light:border-slate-200 pt-4 flex justify-between items-center text-[11px] text-slate-500">
+                <span>Topic: <code class="text-amber-500 font-medium">home/Buzzer</code></span>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="text-center py-6 text-xs text-slate-600 max-w-6xl w-full mx-auto border-t border-slate-900/60 light:border-slate-200 mt-8">
+        &copy; 2026 Rin Kolthida &bull; NPIC Telecommunication Department.
+    </footer>
+
+    <script>
+        const brokerUrl = 'wss://c333953db90b419887815cce888c38c9.s1.eu.hivemq.cloud:8884/mqtt';
+        const username = 'test1'; 
+        const password = 'Da1234567'; 
+
+        const securityTopic = 'home/security';
+        const sirenTopic = 'home/Siren';
+        const buzzerTopic = 'home/Buzzer'; // (បន្ថែមថ្មី)
+
+        let currentStatusState = "WAITING"; // ចាំចំណាំស្ថានភាពសម្រាប់ប្តូរពណ៌ពេល Toggle Theme
+
+        const options = {
+            connectTimeout: 4000,
+            clientId: 'WebDashboard_' + Math.random().toString(16).substr(2, 8),
+            username: username,
+            password: password
+        };
+
+        console.log('Connecting to HiveMQ...');
+        const client = mqtt.connect(brokerUrl, options);
+
+        const connStatus = document.getElementById('connection-status');
+        const statusCard = document.getElementById('status-card');
+        const statusIconBox = document.getElementById('status-icon-box');
+        const statusIcon = document.getElementById('status-icon');
+        const statusDiv = document.getElementById('security-status');
+        const statusDesc = document.getElementById('status-desc');
+
+        // មុខងារប្តូរ Dark / Light Mode
+        function toggleTheme() {
+            const html = document.documentElement;
+            const themeIcon = document.getElementById('theme-icon');
+            
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                html.classList.add('light');
+                document.body.className = "min-h-screen flex flex-col justify-between p-4 md:p-8 bg-slate-100 text-slate-800 transition-colors duration-300";
+                themeIcon.className = "fa-solid fa-moon text-indigo-600 text-sm";
+            } else {
+                html.classList.remove('light');
+                html.classList.add('dark');
+                document.body.className = "min-h-screen flex flex-col justify-between p-4 md:p-8 bg-slate-950 text-slate-200 transition-colors duration-300";
+                themeIcon.className = "fa-solid fa-sun text-amber-400 text-sm";
+            }
+        }
+
+        client.on('connect', () => {
+            connStatus.innerText = 'Connected to HiveMQ Cloud Successfully!';
+            connStatus.className = "px-4 py-2 rounded-xl text-xs font-semibold bg-green-500/10 text-green-500 dark:text-green-400 border border-green-500/20 flex items-center gap-2";
+            client.subscribe(securityTopic);
+        });
+
+        client.on('error', (err) => {
+            connStatus.innerText = 'Connection Failed: ' + err;
+            connStatus.className = "px-4 py-2 rounded-xl text-xs font-semibold bg-red-500/10 text-red-500 flex items-center gap-2";
+        });
+
+        client.on('message', (topic, message) => {
+            const msgStr = message.toString();
+            if (topic === securityTopic) {
+                statusDiv.innerText = msgStr;
+
+                if (msgStr.includes('ALERT')) {
+                    currentStatusState = "ALERT";
+                    statusCard.className = "glass-card rounded-3xl p-8 flex flex-col items-center justify-center text-center transition-all duration-500 border-t-4 border-t-red-500 glow-red";
+                    statusIconBox.className = "w-20 h-20 rounded-full bg-red-500/10 flex items-center justify-center mb-6 border border-red-500/30 animate-bounce";
+                    statusIcon.className = "fa-solid fa-triangle-exclamation text-3xl text-red-500 dark:text-red-400";
+                    statusDiv.className = "text-2xl font-extrabold text-red-600 dark:text-red-400 tracking-wide";
+                    statusDesc.innerText = "Warning: Threat detected inside the zone!";
+                } else {
+                    currentStatusState = "SECURE";
+                    statusCard.className = "glass-card rounded-3xl p-8 flex flex-col items-center justify-center text-center transition-all duration-500 border-t-4 border-t-green-500 glow-green";
+                    statusIconBox.className = "w-20 h-20 rounded-full bg-green-500/10 flex items-center justify-center mb-6 border border-green-500/30";
+                    statusIcon.className = "fa-solid fa-shield-cat text-3xl text-green-600 dark:text-green-400";
+                    statusDiv.className = "text-2xl font-extrabold text-green-600 dark:text-green-400 tracking-wide";
+                    statusDesc.innerText = "All systems operational. Environment secured.";
+                }
+            }
+        });
+
+        function controlSiren(action) {
+            if (client.connected) {
+                client.publish(sirenTopic, action, { qos: 0, retain: false });
+            } else {
+                alert('Website not connected to MQTT broker!');
+            }
+        }
+
+        // មុខងារបញ្ជា Buzzer (បន្ថែមថ្មីស្របគ្នាជាមួយ Siren)
+        function controlBuzzer(action) {
+            if (client.connected) {
+                client.publish(buzzerTopic, action, { qos: 0, retain: false });
+            } else {
+                alert('Website not connected to MQTT broker!');
+            }
+        }
+    </script>
+</body>
+</html>
